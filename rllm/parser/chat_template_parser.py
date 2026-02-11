@@ -170,15 +170,19 @@ class ChatTemplateParser:
 
 
 class DeepseekQwenChatTemplateParser(ChatTemplateParser):
-    def __init__(self, tokenizer):
+    def __init__(self, tokenizer, disable_thinking=False):
         super().__init__(tokenizer)
+        self.disable_thinking = disable_thinking
 
         self.bos_token = tokenizer.bos_token
         self.eos_token = tokenizer.eos_token
         self.system_token = ""
         self.user_token = "<｜User｜>"
         self.assistant_token = "<｜Assistant｜>"
-        self.generation_prompt = self.assistant_token + "<think>\n"
+        if disable_thinking:
+            self.generation_prompt = self.assistant_token + "<think>\n\n</think>\n\n"
+        else:
+            self.generation_prompt = self.assistant_token + "<think>\n"
 
         from rllm.parser.tool_parser import R1ToolParser
 
@@ -327,10 +331,17 @@ class DeepseekQwenChatTemplateParser(ChatTemplateParser):
                 content = content[: -len(self.eos_token)]
             reasoning = reasoning.strip()
             content = content.strip()
-        else:
+        elif not self.disable_thinking:
             # DeepSeekQwen should always have reasoning
             reasoning = completion_text.strip()
             content = ""
+        else:
+            # thinking is disabled, so everything is content
+            reasoning = ""
+            content = completion_text
+            if content.endswith(self.eos_token):
+                content = content[: -len(self.eos_token)]
+            content = content.strip()
 
         if content:
             # parse tool calls from content

@@ -58,14 +58,20 @@ class SWEEnv(BaseEnv):
         delete_image: bool = False,
         verbose: bool = False,
         scaffold: str = "r2egym",
+        ags_config: dict | None = None,
     ):
         """Initialize the SWE environment.
 
         Args:
             dataset: Dataset containing the tasks. If None, uses default dataset.
             idx: Index of the task to use. If None, selects a random task.
-            timeout: Timeout for each step in seconds.
+            step_timeout: Timeout for each step in seconds.
+            reward_timeout: Timeout for reward calculation in seconds.
+            backend: Runtime backend ("docker", "kubernetes", or "ags").
             delete_image: Whether to delete the Docker image after closing.
+            verbose: Whether to enable verbose logging.
+            scaffold: Tool scaffold to use ("r2egym" or "sweagent").
+            ags_config: AGS configuration dict (only used when backend="ags").
         """
         if entry is not None:
             self.entry = entry
@@ -89,7 +95,9 @@ class SWEEnv(BaseEnv):
         self.env = None
         self.verbose = verbose
         self.scaffold = scaffold
+        self.ags_config = ags_config
         assert scaffold in ["r2egym", "sweagent"], f"Invalid scaffold: {scaffold}, must be one of ['r2egym', 'sweagent']"
+        assert backend in ["docker", "kubernetes", "ags"], f"Invalid backend: {backend}, must be one of ['docker', 'kubernetes', 'ags']"
 
     def reset(self) -> tuple[str, dict]:
         """Reset the environment to initial state.
@@ -101,7 +109,18 @@ class SWEEnv(BaseEnv):
         if not self.env:
             # Initialize environment if not created yet.
             env_args = EnvArgs(ds=self.entry)
-            self.env = RepoEnv(env_args, backend=self.backend, step_timeout=self.step_timeout, reward_timeout=self.reward_timeout, verbose=self.verbose)
+            # Build kwargs for RepoEnv
+            repo_env_kwargs = {}
+            if self.backend == "ags" and self.ags_config:
+                repo_env_kwargs["ags_config"] = self.ags_config
+            self.env = RepoEnv(
+                env_args,
+                backend=self.backend,
+                step_timeout=self.step_timeout,
+                reward_timeout=self.reward_timeout,
+                verbose=self.verbose,
+                **repo_env_kwargs
+            )
         else:
             self.env.reset()
         if self.scaffold == "r2egym":
